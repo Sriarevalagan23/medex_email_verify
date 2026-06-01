@@ -1,4 +1,10 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import ResetEmailForm from "./reset-email-form";
+
+export const metadata: Metadata = {
+  title: "Reset Password | Medex",
+  description: "Set a new password for your Medex account.",
+};
 
 type ResetEmailPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -6,24 +12,7 @@ type ResetEmailPageProps = {
 
 export default async function ResetEmailPage({ searchParams }: ResetEmailPageProps) {
   const resolvedParams = await searchParams;
-  const query = new URLSearchParams();
+  const code = typeof resolvedParams?.code === "string" ? resolvedParams.code : undefined;
 
-  for (const [key, value] of Object.entries(resolvedParams ?? {})) {
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        if (typeof item === "string" && item.length > 0) {
-          query.append(key, item);
-        }
-      }
-
-      continue;
-    }
-
-    if (typeof value === "string" && value.length > 0) {
-      query.set(key, value);
-    }
-  }
-
-  const queryString = query.toString();
-  redirect(queryString ? `/auth/reset-password?${queryString}` : "/auth/reset-password");
+  return <ResetEmailForm code={code} />;
 }

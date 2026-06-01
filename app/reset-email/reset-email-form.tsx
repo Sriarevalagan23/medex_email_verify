@@ -17,13 +17,24 @@ export default function ResetEmailForm({ code }: ResetEmailFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const [isSessionLoading, setIsSessionLoading] = useState(!!code);
+  const [isSessionLoading, setIsSessionLoading] = useState(true);
   const [isLinkInvalid, setIsLinkInvalid] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
   useEffect(() => {
+    const supabase = getSupabaseClient();
+
+    // Subscribe to auth state changes to catch sessions established asynchronously (e.g. hash detection)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (session && session.user) {
+        setUserEmail(session.user.email ?? null);
+        setIsSessionLoading(false);
+      } else {
+        setUserEmail(null);
+      }
+    });
+
     async function handleExchange() {
-      const supabase = getSupabaseClient();
       try {
         if (code) {
           setIsSessionLoading(true);
@@ -35,6 +46,7 @@ export default function ResetEmailForm({ code }: ResetEmailFormProps) {
             if (error) {
               setErrorMessage("Your password reset link is invalid or has expired.");
               setIsLinkInvalid(true);
+              setIsSessionLoading(false);
             } else {
               currentSession = data.session;
             }
@@ -42,21 +54,27 @@ export default function ResetEmailForm({ code }: ResetEmailFormProps) {
 
           if (currentSession && currentSession.user) {
             setUserEmail(currentSession.user.email ?? null);
+            setIsSessionLoading(false);
           }
         } else {
           const { data: { session } } = await supabase.auth.getSession();
           if (session && session.user) {
             setUserEmail(session.user.email ?? null);
           }
+          setIsSessionLoading(false);
         }
       } catch (err: any) {
         setErrorMessage("An error occurred. Please try again.");
         setIsLinkInvalid(true);
-      } finally {
         setIsSessionLoading(false);
       }
     }
+    
     handleExchange();
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, [code]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -177,11 +195,15 @@ export default function ResetEmailForm({ code }: ResetEmailFormProps) {
                 />
               </div>
 
-              {errorMessage ? (
-                <div className="rounded-2xl border border-[#f2b8b5] bg-[#fff5f5] px-4 py-3 text-sm leading-6 text-[#9f1239]">
-                  {errorMessage}
-                </div>
-              ) : null}
+              {!isSessionLoading && !userEmail ? (
+                 <div className="rounded-2xl border border-[#f2b8b5] bg-[#fff5f5] px-4 py-3 text-sm leading-6 text-[#9f1239]">
+                   No active recovery session found. Please click the reset link in your email or request a new one from the app or website.
+                 </div>
+               ) : errorMessage ? (
+                 <div className="rounded-2xl border border-[#f2b8b5] bg-[#fff5f5] px-4 py-3 text-sm leading-6 text-[#9f1239]">
+                   {errorMessage}
+                 </div>
+               ) : null}
 
               <div className="rounded-2xl border border-dashed border-[#c9d6a0] bg-[#f7fbf0] px-4 py-3 text-sm leading-6 text-[#55635c]">
                 This uses <span className="font-semibold">supabase.auth.updateUser({"{"} password {"}"})</span> and then routes to the success screen.
@@ -189,7 +211,7 @@ export default function ResetEmailForm({ code }: ResetEmailFormProps) {
 
               <button
                 type="submit"
-                disabled={isSubmitting || isSessionLoading || isLinkInvalid}
+                disabled={isSubmitting || isSessionLoading || !userEmail}
                 className="inline-flex w-full items-center justify-center rounded-2xl bg-[#9FCC3B] px-4 py-3 text-sm font-semibold text-[#0D1C1A] transition hover:bg-[#8cbc27] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSessionLoading

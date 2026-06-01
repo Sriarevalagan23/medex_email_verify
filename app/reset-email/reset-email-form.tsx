@@ -1,17 +1,63 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { getSupabaseClient } from "@/lib/supabase/client";
 
-export default function ResetEmailForm() {
+interface ResetEmailFormProps {
+  code?: string;
+}
+
+export default function ResetEmailForm({ code }: ResetEmailFormProps) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [isSessionLoading, setIsSessionLoading] = useState(!!code);
+  const [isLinkInvalid, setIsLinkInvalid] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function handleExchange() {
+      const supabase = getSupabaseClient();
+      try {
+        if (code) {
+          setIsSessionLoading(true);
+          const { data: { session } } = await supabase.auth.getSession();
+          let currentSession = session;
+
+          if (!currentSession) {
+            const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+            if (error) {
+              setErrorMessage("Your password reset link is invalid or has expired.");
+              setIsLinkInvalid(true);
+            } else {
+              currentSession = data.session;
+            }
+          }
+
+          if (currentSession && currentSession.user) {
+            setUserEmail(currentSession.user.email ?? null);
+          }
+        } else {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session && session.user) {
+            setUserEmail(session.user.email ?? null);
+          }
+        }
+      } catch (err: any) {
+        setErrorMessage("An error occurred. Please try again.");
+        setIsLinkInvalid(true);
+      } finally {
+        setIsSessionLoading(false);
+      }
+    }
+    handleExchange();
+  }, [code]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,6 +116,12 @@ export default function ResetEmailForm() {
               <p className="max-w-xl text-base leading-7 text-[#4b5563] sm:text-lg">
                 Enter a new password for your Medex account to finish the reset flow and continue to the success screen.
               </p>
+              {userEmail && (
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#9FCC3B]/30 bg-[#9FCC3B]/8 px-3.5 py-1 text-sm font-medium text-[#35413D]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#9FCC3B] animate-pulse" />
+                  Resetting password for: <span className="font-semibold">{userEmail}</span>
+                </div>
+              )}
             </div>
 
             <div className="rounded-[1.5rem] border border-[#9FCC3B]/20 bg-white/80 p-5 shadow-[0_18px_40px_rgba(0,0,0,0.06)] backdrop-blur-sm">
@@ -137,10 +189,14 @@ export default function ResetEmailForm() {
 
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="inline-flex w-full items-center justify-center rounded-2xl bg-[#9FCC3B] px-4 py-3 text-sm font-semibold text-[#0D1C1A] transition hover:bg-[#8cbc27]"
+                disabled={isSubmitting || isSessionLoading || isLinkInvalid}
+                className="inline-flex w-full items-center justify-center rounded-2xl bg-[#9FCC3B] px-4 py-3 text-sm font-semibold text-[#0D1C1A] transition hover:bg-[#8cbc27] disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isSubmitting ? "Updating password..." : "Update password"}
+                {isSessionLoading
+                  ? "Verifying reset link..."
+                  : isSubmitting
+                  ? "Updating password..."
+                  : "Update password"}
               </button>
             </form>
           </div>
